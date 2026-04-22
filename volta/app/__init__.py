@@ -1,0 +1,1 @@
+"""Volta backend application root."""

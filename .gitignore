@@ -1,0 +1,32 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.env
+.env.local
+*.egg-info/
+dist/
+build/
+
+# Python (volta backend)
+volta/.venv/
+volta/venv/
+
+# Node (volta frontend)
+volta/frontend/node_modules/
+volta/frontend/.next/
+volta/frontend/out/
+
+# Local data (keep .gitkeep)
+volta/data/documents/*
+!volta/data/documents/.gitkeep
+volta/data/exports/*
+!volta/data/exports/.gitkeep
+volta/data/logs/*
+!volta/data/logs/.gitkeep
+volta/data/audio_cache/*
+!volta/data/audio_cache/.gitkeep
+volta/data/rules/*
+!volta/data/rules/.gitkeep
+volta/data/app_config.json

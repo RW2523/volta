@@ -1,0 +1,130 @@
+# Baseline stack: persistence + API + UI + worker placeholders (replace images when ready).
+# Startup order target: postgres → qdrant → workers → backend-api → frontend (`architecture.md` §15.1).
+# Phase 14: restart unless-stopped on long-lived services; backend healthcheck gates frontend; workers start before API.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-volta}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-volta}
+      POSTGRES_DB: ${POSTGRES_DB:-volta}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U volta -d volta"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.5
+    restart: unless-stopped
+    ports:
+      - "${QDRANT_HTTP_PORT:-6333}:6333"
+      - "${QDRANT_GRPC_PORT:-6334}:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  stt-service:
+    image: alpine:3.20
+    command: ["sleep", "infinity"]
+    labels:
+      volta.service: stt
+      volta.note: "Replace with Nemotron streaming ASR container"
+
+  tts-service:
+    image: alpine:3.20
+    command: ["sleep", "infinity"]
+    labels:
+      volta.service: tts
+      volta.note: "Replace with Kyutai / Kokoro TTS container"
+
+  llm-service:
+    image: alpine:3.20
+    command: ["sleep", "infinity"]
+    labels:
+      volta.service: llm
+      volta.note: "Replace with TensorRT-LLM worker"
+
+  embedder-service:
+    image: alpine:3.20
+    command: ["sleep", "infinity"]
+    labels:
+      volta.service: embedder
+      volta.note: "Replace with BGE-M3 embedding worker"
+
+  reranker-service:
+    image: alpine:3.20
+    command: ["sleep", "infinity"]
+    labels:
+      volta.service: reranker
+      volta.note: "Replace with local reranker worker"
+
+  backend-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql+asyncpg://volta:volta@postgres:5432/volta}
+      EXPORT_BASE_PATH: ${EXPORT_BASE_PATH:-/data/exports}
+      QDRANT_URL: ${QDRANT_URL:-http://qdrant:6333}
+      STT_SERVICE_URL: ${STT_SERVICE_URL:-http://stt-service:8001}
+      TTS_SERVICE_URL: ${TTS_SERVICE_URL:-http://tts-service:8002}
+      LLM_SERVICE_URL: ${LLM_SERVICE_URL:-http://llm-service:8003}
+      EMBEDDER_SERVICE_URL: ${EMBEDDER_SERVICE_URL:-http://embedder-service:8004}
+      RERANKER_SERVICE_URL: ${RERANKER_SERVICE_URL:-http://reranker-service:8005}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      VOLTA_API_TOKEN: ${VOLTA_API_TOKEN:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      qdrant:
+        condition: service_started
+      stt-service:
+        condition: service_started
+      tts-service:
+        condition: service_started
+      llm-service:
+        condition: service_started
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health').read()",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    volumes:
+      - ./data/documents:/data/documents
+      - ./data/rules:/data/rules
+      - ./data/exports:/data/exports
+      - ./data/audio_cache:/data/audio_cache
+      - ./data/logs:/data/logs
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${FRONTEND_PORT:-3000}:3000"
+    environment:
+      NEXT_PUBLIC_API_BASE: ${NEXT_PUBLIC_API_BASE:-http://localhost:8000}
+    depends_on:
+      backend-api:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  qdrant_data:
