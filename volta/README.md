@@ -1,45 +1,56 @@
-# Volta (Phase 1–2 scaffold)
+# Volta
 
-Binding specifications live in `docs/requirements.md` and `docs/architecture.md`.
+Volta is a **real-time voice conversation platform**: a FastAPI backend, a Next.js web client, PostgreSQL for durable state, Qdrant for knowledge retrieval, and pluggable workers for speech, LLM, embeddings, and reranking. The authoritative product and system design live in the docs below.
 
-Phase 2 adds structured JSON logging, `GET/PATCH /api/v1/config` (PostgreSQL `app_config` table when `DATABASE_URL` is set, otherwise `APP_CONFIG_LOCAL_PATH` JSON file), `GET /api/v1/metrics/summary` and `GET /api/v1/metrics/latency`, and aggregated health with persistence / voice / knowledge / review path status.
+## Documentation
 
-## Prerequisites
+| Document | Purpose |
+|----------|---------|
+| [docs/requirements.md](docs/requirements.md) | Product requirements, phases, and acceptance-style notes |
+| [docs/architecture.md](docs/architecture.md) | System architecture, APIs, data flows, deployment ordering |
+| [setup.md](setup.md) | **Environment setup** — local vs Docker, env vars, databases, tests, troubleshooting |
 
-- Python 3.11+
-- Node.js 20+
-- Docker with Compose v2 (optional, for the full stack)
+Start with **setup.md** if you are cloning the repo for the first time.
 
-## Local backend
+## What is in this repository
 
-```bash
-cd volta
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
-```
+- **`app/`** — FastAPI application: REST API (`/api/v1/...`), WebSocket audio/session routes, orchestration, RAG/knowledge, rules, review, room mode, rate limits, CSRF-related headers for sensitive flows.
+- **`frontend/`** — Next.js 14 UI: home, conversation, room, sessions, settings, knowledge upload/search.
+- **`alembic/`** — Database migrations (applied automatically on API startup when using PostgreSQL).
+- **`docker-compose.yml`** — Baseline stack: PostgreSQL, Qdrant, API, UI, and **placeholder** worker containers (Alpine `sleep` until you swap in real STT/TTS/LLM/embed/rerank images).
+- **`.env.example`** — Annotated list of environment variables; copy to `.env` for local or Compose use.
 
-Check: `GET http://127.0.0.1:8000/api/v1/health`, `GET http://127.0.0.1:8000/api/v1/config`
+## Quick start (full stack with Docker)
 
-## Local frontend
-
-```bash
-cd volta/frontend
-npm install
-NEXT_PUBLIC_API_BASE=http://127.0.0.1:8000 npm run dev
-```
-
-Open `http://localhost:3000` (home) or `http://localhost:3000/conversation` for the Phase 3 voice shell.
-
-WebSocket URL is derived from `NEXT_PUBLIC_API_BASE` (same host, `ws:` / `wss:` scheme).
-
-## Docker Compose (full baseline)
+From this directory (`volta/`):
 
 ```bash
-cd volta
 cp .env.example .env
 docker compose up --build
 ```
 
-Same health URL on host port `BACKEND_PORT` (default 8000).
+Then open the UI at **http://localhost:3000** (default). The API defaults to **http://localhost:8000**. Interactive OpenAPI docs: **http://localhost:8000/docs**.
+
+For step-by-step setup, hybrid local+Docker options, configuration details, and tests, see **[setup.md](setup.md)**.
+
+## Health and configuration checks
+
+- Aggregated health: `GET /api/v1/health`
+- App configuration: `GET /api/v1/config` (and `PATCH` where allowed)
+- Metrics: `GET /api/v1/metrics/summary`, `GET /api/v1/metrics/latency`
+
+## Tests
+
+```bash
+cd volta
+python3 -m venv .venv
+source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+pytest
+```
+
+See **setup.md** for running a subset of tests and for prerequisites.
+
+## Security note
+
+Do not commit real secrets. Use `.env` locally (ignored by git). Optional `VOLTA_API_TOKEN` and actor headers protect sensitive routes; see **setup.md** and `.env.example`.
